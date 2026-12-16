@@ -1,0 +1,10 @@
+{
+  "name": "foundry-media-studio",
+  "displayName": "Foundry Media Studio",
+  "version": "0.1.0",
+  "description": "Generate images, B-roll video with sound effects and narration on Microsoft Foundry, with a visualize-first workflow (storyboard contact sheet, picks, animatic) before paid video generation.",
+  "author": {
+    "name": "jon-soong-msft"
+  },
+  "skills": "./skills/"
+}

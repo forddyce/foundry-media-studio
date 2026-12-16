@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+name: foundry-media-studio-mcp
+metadata:
+  template: foundry-media-studio-mcp@0.1.0
+services:
+  api:
+    project: ./src
+    language: python
+    host: function
+hooks:
+  preprovision:
+    windows:
+      shell: pwsh
+      run: python scripts/ensure_secret.py
+    posix:
+      shell: sh
+      run: python3 scripts/ensure_secret.py

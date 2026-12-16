@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Azure Functions
+local.settings.json
+.python_packages/
+bin/
+obj/
+__azurite_db*__.json
+__blobstorage__/
+__queuestorage__/
+
+# azd
+.azure/
+
+# Editors / OS (MCP client configs hold your server URL; keep them local)
+.vscode/
+.mcp.json
+!plugin/.mcp.json
+.DS_Store
+Thumbs.db
+
+# Generated media downloaded for review (kept out of git; final deliverables are copied explicitly)
+ads/**/work/
+*.tmp
+
+# Packaged plugin for Copilot Cowork upload
+dist/

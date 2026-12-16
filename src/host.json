@@ -1,0 +1,31 @@
+{
+  "version": "2.0",
+  "functionTimeout": "00:10:00",
+  "extensions": {
+    "mcp": {
+      "serverName": "foundry-media-studio",
+      "serverVersion": "0.1.0",
+      "instructions": "Foundry Media Studio: image, video/B-roll and audio generation on Microsoft Foundry models. Start with create_project. Visualize before spending: visualize_storyboard -> user picks labels -> select_references -> synthesize_speech voice auditions -> render_animatic -> user approval. Then start_video (async; poll get_video) with the picked ref-* frames (mode=image) and sound_design cues for native sound effects, and finish with compose_video. Call get_guide first (or read media://guide and media://catalog) for the workflow, models, limits and the compose_video timeline schema. Never put real people, celebrities or brand logos in prompts; add exact text (titles, URLs) as compose_video overlays.",
+      "system": {
+        "webhookAuthorizationLevel": "Anonymous"
+      }
+    }
+  },
+  "logging": {
+    "applicationInsights": {
+      "samplingSettings": {
+        "isEnabled": true,
+        "excludedTypes": "Request"
+      }
+    },
+    "logLevel": {
+      "default": "Information",
+      "Host.Results": "Information",
+      "Azure.Core": "Warning"
+    }
+  },
+  "extensionBundle": {
+    "id": "Microsoft.Azure.Functions.ExtensionBundle.Preview",
+    "version": "[4.*, 5.0.0)"
+  }
+}

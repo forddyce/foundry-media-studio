@@ -1,0 +1,33 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environmentName": {
+      "value": "${AZURE_ENV_NAME}"
+    },
+    "location": {
+      "value": "${AZURE_LOCATION}"
+    },
+    "principalId": {
+      "value": "${AZURE_PRINCIPAL_ID}"
+    },
+    "serviceManagementReference": {
+      "value": "${SERVICE_MANAGEMENT_REFERENCE}"
+    },
+    "preAuthorizedClientIds": {
+      "value": "${PRE_AUTHORIZED_CLIENT_IDS=aebc6443-996d-45c2-90f0-388ff96faa56,04b07795-8ddb-461a-bbee-02f9e1bf7b46,5ecc71bb-0fa6-4d6b-a31b-de12184c4b1a,ea31b3ac-3225-4c75-b81e-34e3091871d5}"
+    },
+    "bindScopeToServerUrl": {
+      "value": "${BIND_SCOPE_TO_SERVER_URL=true}"
+    },
+    "deployFalModels": {
+      "value": "${DEPLOY_FAL_MODELS=true}"
+    },
+    "maxVideoSecondsPerDay": {
+      "value": "${MAX_VIDEO_SECONDS_PER_DAY=300}"
+    },
+    "mediaLinkSecret": {
+      "value": "${MEDIA_LINK_SECRET}"
+    }
+  }
+}

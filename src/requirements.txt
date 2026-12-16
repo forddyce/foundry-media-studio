@@ -1,0 +1,8 @@
+# Do not include azure-functions-worker; the Python worker is managed by the platform.
+azure-functions>=2.4.0
+mcp>=2.3.0
+azure-identity>=1.27.0
+azure-storage-blob>=12.31.0
+requests>=2.34.0
+pillow>=13.0.0
+imageio-ffmpeg>=0.8.2

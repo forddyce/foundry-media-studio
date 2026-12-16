@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "foundry-media-studio": {
+      "type": "http",
+      "url": "https://<your-function-app>.azurewebsites.net/runtime/webhooks/mcp"
+    }
+  }
+}
