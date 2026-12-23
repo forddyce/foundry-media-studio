@@ -34,9 +34,12 @@ param delegatedPermissions array = ['User.Read']
 @description('Maximum Flex Consumption instances (cost guardrail).')
 param maximumInstanceCount int = 10
 
-@description('Flex Consumption instance memory (MB). 2048 fits 1080p compositing (~0.6 GB peak); 4096 adds CPU for faster renders.')
+@description('Flex Consumption instance memory (MB). 4096 adds CPU for faster FFmpeg compositing; 2048 is the lower-memory option.')
 @allowed([2048, 4096])
-param instanceMemoryMB int = 2048
+param instanceMemoryMB int = 4096
+
+@description('Personal dev/fork mode: skip VNet and Private Endpoints to reduce idle cost from ~$19.84/mo to ~$0-2/mo (still uses Entra ID + managed identity, keyless).')
+param devMode bool = false
 
 @description('Days before generated media is deleted automatically.')
 param mediaRetentionDays int = 30
@@ -166,11 +169,11 @@ module storage 'br/public:avm/res/storage/storage-account:0.8.3' = {
     allowBlobPublicAccess: false
     allowSharedKeyAccess: false
     dnsEndpointType: 'Standard'
-    // Private only: no public network access; the app reaches storage through private endpoints.
-    publicNetworkAccess: 'Disabled'
+    // Private only in production; devMode enables managed-identity access without ~$16/mo Private Link endpoints.
+    publicNetworkAccess: devMode ? 'Enabled' : 'Disabled'
     networkAcls: {
-      defaultAction: 'Deny'
-      bypass: 'None'
+      defaultAction: devMode ? 'Allow' : 'Deny'
+      bypass: devMode ? 'AzureServices' : 'None'
     }
     blobServices: {
       containers: [
@@ -183,7 +186,7 @@ module storage 'br/public:avm/res/storage/storage-account:0.8.3' = {
   }
 }
 
-module vnet 'app/vnet.bicep' = {
+module vnet 'app/vnet.bicep' = if (!devMode) {
   name: 'vnet'
   scope: rg
   params: {
@@ -193,7 +196,7 @@ module vnet 'app/vnet.bicep' = {
   }
 }
 
-module storagePrivateEndpoints 'app/storage-private-endpoint.bicep' = {
+module storagePrivateEndpoints 'app/storage-private-endpoint.bicep' = if (!devMode) {
   name: 'storagePrivateEndpoints'
   scope: rg
   params: {
@@ -299,7 +302,7 @@ module api './app/api.bicep' = {
     identityClientId: apiUserAssignedIdentity.outputs.clientId
     maximumInstanceCount: maximumInstanceCount
     instanceMemoryMB: instanceMemoryMB
-    virtualNetworkSubnetId: vnet.outputs.appSubnetID
+    virtualNetworkSubnetId: devMode ? '' : vnet.outputs.appSubnetID
     authExcludedPaths: ['/api/media/*', '/api/media']
     appSettings: {
       AZURE_CLIENT_ID: apiUserAssignedIdentity.outputs.clientId

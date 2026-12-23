@@ -1,0 +1,43 @@
+{
+  "project_id": "va-week-sea-montage-3dd47c",
+  "locked_refs": {
+    "s1": "ref-587cff48",
+    "s2": "ref-be664ce7",
+    "s3": "ref-7fe23f95",
+    "s4": "ref-22766e79",
+    "s5": "ref-acbef24a",
+    "s6": "ref-c764e659",
+    "s7": "ref-b374a001",
+    "s8": "ref-b02485ae",
+    "s9": "ref-6782d987",
+    "s10": "ref-7831c25b",
+    "s11": "ref-59845e15"
+  },
+  "fixed_s10a": "demos/va-week-sea/visualize/s10a_fixed_cool_evening_ref-7831c25b.png",
+  "fixed_s11a": "demos/va-week-sea/visualize/s11a_fixed_cool_twilight_ref-59845e15.png",
+  "animatic_asset_id": "fin-8ca19634",
+  "animatic_file": "demos/va-week-sea/animatic/va_week_sea_beat_synced_animatic.mp4",
+  "segment_starts": [
+    0.0,
+    1.95,
+    3.9,
+    5.85,
+    7.8,
+    9.75,
+    11.7,
+    13.65,
+    15.6,
+    17.55,
+    19.5,
+    21.45
+  ],
+  "probe": {
+    "duration": 23.4,
+    "has_audio": true,
+    "has_video": true,
+    "width": 720,
+    "height": 1280,
+    "fps": 24.0
+  },
+  "size_kb": 3812.5
+}

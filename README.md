@@ -1,5 +1,8 @@
 # Foundry Media Studio
 
+> [!IMPORTANT]
+> **Fork additions:** This fork adds an on-demand **hybrid local mode** (local storage, `$0` mock mode, pluggable `fal.ai` / `OpenAI` / `Gemini` / free `Edge-TTS` / Foundry providers, zero background/boot services) and pipeline upgrades. See **[`CHANGES.md`](CHANGES.md)** for the full list of changes and local quick start.
+
 An MCP server and Agent Skills that give coding agents an image, video and narration studio on **Microsoft Foundry**.
 
 GitHub Copilot (CLI, app and VS Code), Open Design and Copilot Cowork call a remote **Model Context Protocol (MCP)

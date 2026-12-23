@@ -1,4 +1,5 @@
-"""Timeline -> ffmpeg: stills with Ken Burns motion, clips, crossfades, overlays, ducked SFX bed, loudness."""
+"""Timeline -> ffmpeg: stills with Ken Burns motion, clips, CFR normalization, xfade transitions, speed ramps,
+J/L-cuts, transition whooshes, overlays, ducked SFX/music beds, loudness normalization."""
 
 from __future__ import annotations
 
@@ -9,6 +10,45 @@ from pathlib import Path
 from . import media_ops
 
 MOTIONS = {"none", "zoom_in", "zoom_out", "pan_left", "pan_right"}
+SPEED_RAMPS = {"none", "ramp_in", "ramp_out", "ease"}
+
+TRANSITION_ALIASES = {
+    "whip_left": "smoothleft",
+    "whip_right": "smoothright",
+    "whip_up": "smoothup",
+    "whip_down": "smoothdown",
+}
+
+TRANSITIONS = {
+    "fade",
+    "dissolve",
+    "fadeblack",
+    "fadewhite",
+    "wipeleft",
+    "wiperight",
+    "wipeup",
+    "wipedown",
+    "slideleft",
+    "slideright",
+    "slideup",
+    "slidedown",
+    "smoothleft",
+    "smoothright",
+    "smoothup",
+    "smoothdown",
+    "zoomin",
+    "circleopen",
+    "circleclose",
+}
+
+
+def resolve_transition(name: str | None) -> str:
+    key = (name or "fade").strip().lower()
+    key = TRANSITION_ALIASES.get(key, key)
+    if key not in TRANSITIONS:
+        valid = sorted(TRANSITIONS | set(TRANSITION_ALIASES))
+        raise ValueError(f"transition_type must be one of {valid}.")
+    return key
 
 
 @dataclass
@@ -18,10 +58,15 @@ class Segment:
     duration: float
     trim_start: float = 0.0
     motion: str = "zoom_in"
-    transition: float = 0.0  # crossfade into the next segment
+    transition: float = 0.0  # transition duration into the next segment
+    transition_type: str = "fade"  # xfade transition style (fade, wipeleft, smoothright, whip_left, ...)
     keep_audio: bool = True  # use the clip's native audio (SFX/ambience)
     audio_gain_db: float = 0.0
     has_audio: bool = False
+    speed: float = 1.0  # playback speed multiplier for video segments (0.5..2.0)
+    speed_ramp: str = "none"  # "none" | "ramp_in" | "ramp_out" | "ease"
+    audio_lead_in: float = 0.0  # J-cut: incoming audio starts this many seconds before the visual cut
+    audio_tail_out: float = 0.0  # L-cut: outgoing audio lingers this many seconds past the visual cut
 
 
 @dataclass
@@ -61,10 +106,13 @@ class RenderSpec:
     crf: int = 18
     preset: str = "medium"
     threads: int = 2  # caps encoder/filter buffers so 1080p renders fit a Flex Consumption instance
+    j_cut_seconds: float = 0.0  # timeline-wide default J-cut overlap for incoming clip audio
+    transition_sfx: bool = False  # add subtle synthesized whooshes across cuts
+    transition_sfx_gain_db: float = -18.0
 
 
 def segment_starts(segments: list[Segment]) -> tuple[list[float], float]:
-    """Start time of each segment on the output timeline and the total duration (crossfades overlap)."""
+    """Start time of each segment on the output timeline and the total duration (transitions overlap)."""
     starts, cursor = [], 0.0
     for i, seg in enumerate(segments):
         starts.append(round(cursor, 3))
@@ -72,6 +120,77 @@ def segment_starts(segments: list[Segment]) -> tuple[list[float], float]:
         cursor += seg.duration - overlap
     total = starts[-1] + segments[-1].duration if segments else 0.0
     return starts, round(total, 3)
+
+
+def dynamic_durations(count: int, total_seconds: float, overlap: float = 0.35) -> list[float]:
+    """Compute varied cinematic shot durations instead of uniform flat cuts.
+
+    Opening establishing beat is longer (~1.3x), middle beats alternate punchy energy cuts (~0.75-0.95x),
+    and the closing hero/CTA beat holds longer (~1.25x), scaled to hit `total_seconds` exactly.
+    """
+    if count <= 0:
+        return []
+    if count == 1:
+        return [round(max(total_seconds, 1.0), 2)]
+    if count == 2:
+        weights = [1.1, 1.0]
+    elif count == 3:
+        weights = [1.15, 0.85, 1.1]
+    else:
+        weights = [1.3]
+        middle_pattern = (0.78, 0.92, 0.72, 1.05)
+        for i in range(count - 2):
+            weights.append(middle_pattern[i % len(middle_pattern)])
+        weights.append(1.25)
+
+    effective_total = max(total_seconds, count * 0.9)
+    sum_durations = effective_total + overlap * (count - 1)
+    total_w = sum(weights)
+    raw = [max(0.8, round(sum_durations * (w / total_w), 2)) for w in weights]
+    # Absorb rounding residual on the final beat so total matches closely
+    residual = round(sum_durations - sum(raw), 2)
+    raw[-1] = max(0.8, round(raw[-1] + residual, 2))
+    return raw
+
+
+def snap_segments_to_beats(
+    durations: list[float],
+    transitions: list[float],
+    beats: list[float],
+    min_duration: float = 0.75,
+) -> list[float]:
+    """Snap interior cut points to the nearest detected musical beat while preserving transitions."""
+    if len(durations) <= 1 or not beats:
+        return list(durations)
+
+    # Current cut start times
+    starts = [0.0]
+    cursor = 0.0
+    for i in range(len(durations) - 1):
+        cursor += durations[i] - (transitions[i] if i < len(transitions) else 0.0)
+        starts.append(cursor)
+    total = starts[-1] + durations[-1]
+
+    snapped_starts = [0.0]
+    for i in range(1, len(starts)):
+        target = starts[i]
+        prev_start = snapped_starts[-1]
+        tr = transitions[i - 1] if i - 1 < len(transitions) else 0.0
+        min_allowed = prev_start + max(min_duration - tr, 0.4)
+        max_allowed = total - (len(starts) - i) * 0.6
+        nearest = min(beats, key=lambda b: abs(b - target))
+        chosen = nearest if min_allowed <= nearest <= max_allowed else target
+        snapped_starts.append(round(chosen, 3))
+
+    out: list[float] = []
+    for i in range(len(durations)):
+        tr = transitions[i] if i < len(transitions) - 1 else 0.0
+        if i < len(durations) - 1:
+            dur = (snapped_starts[i + 1] - snapped_starts[i]) + tr
+        else:
+            dur = total - snapped_starts[i]
+        out.append(round(max(dur, min_duration), 3))
+    return out
 
 
 def _zoompan(motion: str, frames: int, w: int, h: int, fps: int) -> str:
@@ -87,6 +206,36 @@ def _zoompan(motion: str, frames: int, w: int, h: int, fps: int) -> str:
     return f"zoompan={exprs.get(motion, exprs['zoom_in'])}:d={n}:s={w}x{h}:fps={fps}"
 
 
+def _speed_pts_filter(speed: float, ramp: str, duration: float) -> str:
+    """Return a monotonic setpts filter for constant speed or subtle cinematic speed ramps."""
+    if ramp not in SPEED_RAMPS:
+        raise ValueError(f"speed_ramp must be one of {sorted(SPEED_RAMPS)}.")
+    base = f"(PTS-STARTPTS)/{speed:.4f}" if abs(speed - 1.0) > 1e-3 else "(PTS-STARTPTS)"
+    if ramp == "none":
+        return f"setpts={base}"
+    # Piecewise-linear monotonic timestamp mapping in seconds (using T-T0 via (PTS-STARTPTS)*TB).
+    # Ramp-in enters slightly briskly (~1.18x over first 0.55s) then settles to 1.0x.
+    # Ramp-out accelerates gently (~1.25x over the final 0.5s) into the outgoing cut.
+    t = f"({base}*TB)"
+    if ramp == "ramp_in":
+        edge = min(0.55, duration * 0.35)
+        expr = f"(if(lte({t},{edge:.3f}),{t}*0.85,{edge * 0.85:.4f}+({t}-{edge:.3f})))/TB"
+    elif ramp == "ramp_out":
+        edge = max(0.3, duration - 0.5)
+        expr = f"(if(lte({t},{edge:.3f}),{t},{edge:.3f}+({t}-{edge:.3f})*0.80))/TB"
+    else:  # ease
+        in_e = min(0.45, duration * 0.25)
+        out_e = max(in_e + 0.2, duration - 0.45)
+        in_out = in_e * 0.86
+        mid_out = in_out + (out_e - in_e)
+        expr = (
+            f"(if(lte({t},{in_e:.3f}),{t}*0.86,"
+            f"if(lte({t},{out_e:.3f}),{in_out:.4f}+({t}-{in_e:.3f}),"
+            f"{mid_out:.4f}+({t}-{out_e:.3f})*0.82)))/TB"
+        )
+    return f"setpts='{expr}'"
+
+
 def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
     """Return (ffmpeg args without the binary, total duration)."""
     if not spec.segments:
@@ -96,6 +245,11 @@ def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
             raise ValueError("Segment durations must be positive.")
         if seg.motion not in MOTIONS:
             raise ValueError(f"motion must be one of {sorted(MOTIONS)}.")
+        if not (0.5 <= seg.speed <= 2.0):
+            raise ValueError("Segment speed must be between 0.5 and 2.0.")
+        if seg.speed_ramp not in SPEED_RAMPS:
+            raise ValueError(f"speed_ramp must be one of {sorted(SPEED_RAMPS)}.")
+        resolve_transition(seg.transition_type)
     w, h, fps = spec.width, spec.height, spec.fps
     starts, total = segment_starts(spec.segments)
     args: list[str] = ["-y"]
@@ -106,12 +260,17 @@ def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
     # Clips are opened video-only here; their audio comes from separate audio-only inputs below. Sharing one
     # demuxer would let the audio mix (which needs every clip's audio from t=0) pull video frames long before
     # the crossfade consumes them, buffering hundreds of MB of 1080p frames.
+    # Every segment normalizes to strict CFR (`fps=fps=<fps>:round=near`) and a shared timebase (`settb=AVTB`)
+    # before concatenation/xfade to eliminate micro-stutter across mixed-FPS clips.
     dec = ["-threads", str(spec.threads)]
     for i, seg in enumerate(spec.segments):
         if seg.kind == "video":
-            args += dec + ["-an", "-ss", f"{seg.trim_start:.3f}", "-t", f"{seg.duration + 0.5:.3f}", "-i", str(seg.path)]
+            src_pull = seg.duration * max(seg.speed, 1.0) + (0.8 if seg.speed_ramp != "none" else 0.5)
+            args += dec + ["-an", "-ss", f"{seg.trim_start:.3f}", "-t", f"{src_pull:.3f}", "-i", str(seg.path)]
+            pts_step = _speed_pts_filter(seg.speed, seg.speed_ramp, seg.duration)
             chain = (
-                f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={fps},"
+                f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,"
+                f"{pts_step},fps=fps={fps}:round=near,settb=AVTB,"
                 f"tpad=stop_mode=clone:stop_duration={seg.duration:.3f},trim=duration={seg.duration:.3f},"
                 f"setpts=PTS-STARTPTS,format=yuv420p[v{i}]"
             )
@@ -120,8 +279,8 @@ def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
             frames = round(seg.duration * fps)
             chain = (
                 f"[{idx}:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
-                f"{_zoompan(seg.motion, frames, w, h, fps)},setsar=1,trim=duration={seg.duration:.3f},"
-                f"setpts=PTS-STARTPTS,format=yuv420p[v{i}]"
+                f"{_zoompan(seg.motion, frames, w, h, fps)},fps=fps={fps}:round=near,settb=AVTB,setsar=1,"
+                f"trim=duration={seg.duration:.3f},setpts=PTS-STARTPTS,format=yuv420p[v{i}]"
             )
         else:
             raise ValueError("Segment kind must be 'video' or 'image'.")
@@ -130,10 +289,12 @@ def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
 
     current = "v0"
     for i in range(1, len(spec.segments)):
-        t = spec.segments[i - 1].transition
+        prev_seg = spec.segments[i - 1]
+        t = prev_seg.transition
         out = f"x{i}"
         if t > 0:
-            filters.append(f"[{current}][v{i}]xfade=transition=fade:duration={t:.3f}:offset={starts[i]:.3f}[{out}]")
+            tr_name = resolve_transition(prev_seg.transition_type)
+            filters.append(f"[{current}][v{i}]xfade=transition={tr_name}:duration={t:.3f}:offset={starts[i]:.3f}[{out}]")
         else:
             filters.append(f"[{current}][v{i}]concat=n=2:v=1:a=0[{out}]")
         current = out
@@ -156,9 +317,20 @@ def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
         idx += 1
     filters.append(f"[{current}]format=yuv420p[vout]")
 
-    # Audio: native clip audio (SFX/ambience bed).
-    def _audio_chain(src: str, duration: float | None, gain: float, start: float, fade_in: float, fade_out: float, label: str) -> str:
+    # Audio: native clip audio (SFX/ambience bed) with J-cut / L-cut overlaps.
+    def _audio_chain(
+        src: str,
+        duration: float | None,
+        gain: float,
+        start: float,
+        fade_in: float,
+        fade_out: float,
+        label: str,
+        speed: float = 1.0,
+    ) -> str:
         parts = [f"[{src}]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo"]
+        if abs(speed - 1.0) > 1e-3:
+            parts.append(f"atempo={speed:.4f}")
         if duration is not None:
             parts.append(f"apad,atrim=0:{duration:.3f},asetpts=PTS-STARTPTS")
         if fade_in > 0:
@@ -167,7 +339,7 @@ def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
             parts.append(f"afade=t=out:st={max(duration - fade_out, 0):.3f}:d={fade_out:.3f}")
         if gain:
             parts.append(f"volume={gain:.2f}dB")
-        delay = int(round(start * 1000))
+        delay = int(round(max(start, 0.0) * 1000))
         if delay:
             parts.append(f"adelay={delay}|{delay}")
         parts.append("apad")
@@ -176,15 +348,50 @@ def build_command(spec: RenderSpec, out_path: Path) -> tuple[list[str], float]:
     bed_labels, plain_labels = [], []
     for i, seg in enumerate(spec.segments):
         if seg.kind == "video" and seg.keep_audio and seg.has_audio:
-            args += dec + ["-vn", "-ss", f"{seg.trim_start:.3f}", "-t", f"{seg.duration + 0.5:.3f}", "-i", str(seg.path)]
-            fade_in = spec.segments[i - 1].transition if i > 0 else 0.05
-            fade_out = seg.transition if i < len(spec.segments) - 1 else 0.3
+            j_lead = seg.audio_lead_in if seg.audio_lead_in > 0 else (spec.j_cut_seconds if i > 0 else 0.0)
+            j_lead = min(max(0.0, j_lead), starts[i]) if i > 0 else 0.0
+            l_tail = max(0.0, seg.audio_tail_out) if i < len(spec.segments) - 1 else 0.0
+
+            audio_start = round(starts[i] - j_lead, 3)
+            if j_lead > 0 and seg.trim_start >= j_lead:
+                audio_trim_start = round(seg.trim_start - j_lead, 3)
+                audio_dur = seg.duration + j_lead + l_tail
+            else:
+                audio_trim_start = seg.trim_start
+                audio_dur = seg.duration + l_tail
+            audio_dur = min(audio_dur, max(0.1, total - audio_start))
+
+            src_audio_pull = audio_dur * max(seg.speed, 1.0) + 0.5
+            args += dec + ["-vn", "-ss", f"{audio_trim_start:.3f}", "-t", f"{src_audio_pull:.3f}", "-i", str(seg.path)]
+            base_in = spec.segments[i - 1].transition if i > 0 else 0.05
+            base_out = seg.transition if i < len(spec.segments) - 1 else 0.3
+            fade_in = max(base_in, j_lead * 0.75, 0.03)
+            fade_out = max(base_out, l_tail * 0.75, 0.03)
             filters.append(
-                _audio_chain(f"{idx}:a", seg.duration, spec.sfx_gain_db + seg.audio_gain_db,
-                             starts[i], max(fade_in, 0.03), max(fade_out, 0.03), f"sfx{i}")
+                _audio_chain(
+                    f"{idx}:a", audio_dur, spec.sfx_gain_db + seg.audio_gain_db,
+                    audio_start, fade_in, fade_out, f"sfx{i}", speed=seg.speed,
+                )
             )
             bed_labels.append(f"sfx{i}")
             idx += 1
+
+    # Optional subtle synthesized transition whooshes at each visual cut boundary
+    if spec.transition_sfx and len(spec.segments) > 1:
+        for i in range(1, len(spec.segments)):
+            cut_t = starts[i]
+            whoosh_dur = max(0.28, min(0.50, (spec.segments[i - 1].transition or 0.35) + 0.12))
+            whoosh_start = max(0.0, cut_t - whoosh_dur * 0.45)
+            delay_ms = int(round(whoosh_start * 1000))
+            half = whoosh_dur / 2
+            lbl = f"wh{i}"
+            filters.append(
+                f"anoisesrc=d={whoosh_dur:.3f}:c=pink:r=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"bandpass=f=850:width_type=h:w=1100,"
+                f"afade=t=in:st=0:d={half:.3f},afade=t=out:st={half:.3f}:d={half:.3f},"
+                f"volume={spec.transition_sfx_gain_db:.2f}dB,adelay={delay_ms}|{delay_ms},apad[{lbl}]"
+            )
+            bed_labels.append(lbl)
 
     for k, track in enumerate(spec.tracks):
         window = []

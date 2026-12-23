@@ -1,7 +1,7 @@
-"""Call service functions directly against the provisioned Azure resources (developer identity via az login).
+"""Call service functions directly (local hybrid mode via `.env`, or Azure via `src/local.settings.json`).
 
-Usage: python scripts/local_call.py <service_function> '<json kwargs>' [--out folder]
-Example: python scripts/local_call.py create_project '{"title": "smoke"}'
+Usage: python scripts/local_call.py <service_function> '<json kwargs>' [--out folder] [--download]
+Example: MEDIA_PROVIDER=mock python scripts/local_call.py create_project '{"title": "smoke"}'
 """
 
 from __future__ import annotations
@@ -16,8 +16,23 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-settings = json.loads((ROOT / "src" / "local.settings.json").read_text())["Values"]
-os.environ.update({k: v for k, v in settings.items() if v})
+local_settings = ROOT / "src" / "local.settings.json"
+if local_settings.is_file():
+    settings = json.loads(local_settings.read_text())["Values"]
+    for k, v in settings.items():
+        if v:
+            os.environ.setdefault(k, v)
+
+for env_file in (ROOT / ".env.local", ROOT / ".env"):
+    if env_file.is_file():
+        for raw_line in env_file.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if k and v:
+                os.environ.setdefault(k, v)
 
 from media_mcp import service  # noqa: E402
 

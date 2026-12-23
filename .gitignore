@@ -29,5 +29,11 @@ Thumbs.db
 ads/**/work/
 *.tmp
 
+# Local hybrid mode data & secrets
+.env
+.env.local
+.local_data/
+outputs/
+
 # Packaged plugin for Copilot Cowork upload
 dist/

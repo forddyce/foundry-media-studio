@@ -26,5 +26,6 @@ Render the same script with 2-3 contrasting voices (e.g. an MAI voice, an HD voi
 - Reuse any stem section as a hit or ambience: add it to `timeline.audio_tracks` with `trim_start`, `duration`,
   `start`, `gain_db`, `fade_in`/`fade_out` (e.g. a clip's lock-in crescendo as the end-card reveal, its low hum
   under the CTA) so stills and end cards are never silent.
-- Music: only if the user supplies a licensed track URL — add it to `timeline.audio_tracks` with `gain_db` ≈ -16.
+- Music: when the user supplies a licensed track (asset id, URL, or local path in hybrid mode), pass `timeline.music: {asset, gain_db: -16, duck: true, fade_in: 0.4, fade_out: 1.2, align_cuts_to_beats: true}` for automatic beat detection, beat-snapped cuts, and voice ducking.
+- J/L-cuts & whooshes: use `timeline.j_cut_seconds: 0.35` (or per-segment `audio_lead_in` / `audio_tail_out`) so incoming ambient SFX pre-laps visual cuts, and optionally `transition_sfx: true` for subtle cut whooshes.
 - Final mix is loudness-normalized to -14 LUFS (social/web standard).

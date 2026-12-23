@@ -1,0 +1,345 @@
+{
+  "project_id": "va-week-sea-montage-3dd47c",
+  "final_asset_id": "fin-26438e1c",
+  "final_file": "demos/va-week-sea/final/va_week_sea_final_9x16_24fps.mp4",
+  "size_mb": 21.81,
+  "probe": {
+    "duration": 23.4,
+    "has_audio": true,
+    "has_video": true,
+    "width": 1080,
+    "height": 1920,
+    "fps": 24.0
+  },
+  "segment_starts": [
+    0.0,
+    1.95,
+    3.9,
+    5.85,
+    7.8,
+    9.75,
+    11.7,
+    13.65,
+    15.6,
+    17.55,
+    19.5,
+    21.45
+  ],
+  "auto_trimmed_lead_ins": {
+    "2": 0.8,
+    "3": 0.7,
+    "4": 0.1
+  },
+  "clips": {
+    "s1-departure": {
+      "job_id": "job-12984c8e",
+      "video_id": "vid-b2c04074",
+      "duration": 4.04,
+      "width": 1080,
+      "height": 1920
+    },
+    "s2-singapore": {
+      "job_id": "job-92e602c5",
+      "video_id": "vid-9dc49c04",
+      "duration": 4.04,
+      "width": 1080,
+      "height": 1920
+    },
+    "s3-kuala-lumpur": {
+      "job_id": "job-5b4f6846",
+      "video_id": "vid-a70c802e",
+      "duration": 6.12,
+      "width": 1080,
+      "height": 1920
+    },
+    "s4-bangkok": {
+      "job_id": "job-aee32eeb",
+      "video_id": "vid-99ae07db",
+      "duration": 6.12,
+      "width": 1080,
+      "height": 1920
+    },
+    "s5-hcmc": {
+      "job_id": "job-999ab232",
+      "video_id": "vid-f7b8d52e",
+      "duration": 6.12,
+      "width": 1080,
+      "height": 1920
+    },
+    "s6-manila": {
+      "job_id": "job-23209cc5",
+      "video_id": "vid-e1fbe85e",
+      "duration": 6.12,
+      "width": 1080,
+      "height": 1920
+    },
+    "s7-jakarta-poc": {
+      "job_id": "job-1634044f",
+      "video_id": "vid-10050fa8",
+      "duration": 6.12,
+      "width": 1080,
+      "height": 1920
+    },
+    "s8-exec-demo": {
+      "job_id": "job-bb45dc25",
+      "video_id": "vid-c50203f0",
+      "duration": 4.04,
+      "width": 1080,
+      "height": 1920
+    },
+    "s9-workshop": {
+      "job_id": "job-76f113ee",
+      "video_id": "vid-8cb73fc1",
+      "duration": 4.04,
+      "width": 1080,
+      "height": 1920
+    },
+    "s10-rooftop": {
+      "job_id": "job-c4bced94",
+      "video_id": "vid-71efb9ad",
+      "duration": 4.04,
+      "width": 1080,
+      "height": 1920
+    },
+    "s11-airport-return": {
+      "job_id": "job-15812a85",
+      "video_id": "vid-f0c083da",
+      "duration": 6.12,
+      "width": 1080,
+      "height": 1920
+    }
+  },
+  "qa_final": {
+    "project_id": "va-week-sea-montage-3dd47c",
+    "all_passed": true,
+    "reports": [
+      {
+        "asset_id": "fin-26438e1c",
+        "label": "va-week-sea-final-9x16-24fps",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 23.4,
+          "width": 1080,
+          "height": 1920,
+          "fps": 24.0,
+          "has_audio": true,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.4,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": -17.1
+        }
+      }
+    ]
+  },
+  "qa_clips": {
+    "project_id": "va-week-sea-montage-3dd47c",
+    "all_passed": false,
+    "reports": [
+      {
+        "asset_id": "vid-b2c04074",
+        "label": "s1-departure",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 4.04,
+          "width": 1080,
+          "height": 1920,
+          "fps": 24.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.0,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-9dc49c04",
+        "label": "s2-singapore",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 4.04,
+          "width": 1080,
+          "height": 1920,
+          "fps": 24.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.0,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-a70c802e",
+        "label": "s3-kuala-lumpur",
+        "passed": true,
+        "issues": [
+          "Frozen I2V lead-in detected (0.80s); auto_trim_lead_in will trim this on compose."
+        ],
+        "recommended_trim_start": 0.8,
+        "metrics": {
+          "duration": 6.12,
+          "width": 1080,
+          "height": 1920,
+          "fps": 25.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.8,
+          "max_freeze_s": 0.0,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-99ae07db",
+        "label": "s4-bangkok",
+        "passed": false,
+        "issues": [
+          "Frozen I2V lead-in detected (0.70s); auto_trim_lead_in will trim this on compose.",
+          "Long static/frozen stretch detected (1.80s)."
+        ],
+        "recommended_trim_start": 0.7,
+        "metrics": {
+          "duration": 6.12,
+          "width": 1080,
+          "height": 1920,
+          "fps": 25.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.7,
+          "max_freeze_s": 1.8,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-f7b8d52e",
+        "label": "s5-hcmc",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.1,
+        "metrics": {
+          "duration": 6.12,
+          "width": 1080,
+          "height": 1920,
+          "fps": 25.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.1,
+          "max_freeze_s": 0.0,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-e1fbe85e",
+        "label": "s6-manila",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 6.12,
+          "width": 1080,
+          "height": 1920,
+          "fps": 25.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.4,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-10050fa8",
+        "label": "s7-jakarta-poc",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 6.12,
+          "width": 1080,
+          "height": 1920,
+          "fps": 25.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.6,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-c50203f0",
+        "label": "s8-exec-demo",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 4.04,
+          "width": 1080,
+          "height": 1920,
+          "fps": 24.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.0,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-8cb73fc1",
+        "label": "s9-workshop",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 4.04,
+          "width": 1080,
+          "height": 1920,
+          "fps": 24.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.0,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-71efb9ad",
+        "label": "s10-rooftop",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 4.04,
+          "width": 1080,
+          "height": 1920,
+          "fps": 24.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.0,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      },
+      {
+        "asset_id": "vid-f0c083da",
+        "label": "s11-airport-return",
+        "passed": true,
+        "issues": [],
+        "recommended_trim_start": 0.0,
+        "metrics": {
+          "duration": 6.12,
+          "width": 1080,
+          "height": 1920,
+          "fps": 25.0,
+          "has_audio": false,
+          "static_lead_in_s": 0.0,
+          "max_freeze_s": 0.8,
+          "black_frame_ratio": 0.0,
+          "mean_volume_db": null
+        }
+      }
+    ]
+  }
+}

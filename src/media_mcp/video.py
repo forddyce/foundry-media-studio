@@ -1,12 +1,19 @@
-"""Video / B-roll generation with fal models deployed in the Foundry resource (async submit + poll)."""
+"""Video / B-roll generation: Microsoft Foundry fal gateway, direct fal.ai API, or $0 mock mode."""
 
 from __future__ import annotations
 
+import hashlib
+import os
+import tempfile
+import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
-from . import foundry_http, storage
+import requests
+
+from . import foundry_http, media_ops, storage
 from .auth import bearer_headers
 from .config import get_settings
 
@@ -14,6 +21,20 @@ from .config import get_settings
 # The unversioned form is kept as a fallback because Microsoft's docs show both.
 ROUTE_PREFIXES = ("/providers/falai/v1", "/providers/falai")
 TERMINAL_FAILURES = {"FAILED", "CANCELED", "CANCELLED", "ERROR"}
+
+# Direct fal.ai queue endpoints (used when VIDEO_PROVIDER=fal with FAL_KEY).
+# Any entry can be overridden via env var FAL_VIDEO_ENDPOINT_<KEY>_<MODE>, e.g. FAL_VIDEO_ENDPOINT_KLING_V3_PRO_IMAGE.
+FAL_DIRECT_ENDPOINTS: dict[tuple[str, str], str] = {
+    ("ltx-fast", "text"): "fal-ai/ltx-2.3/text-to-video/fast",
+    ("ltx-fast", "image"): "fal-ai/ltx-2.3/image-to-video/fast",
+    ("ltx-pro", "text"): "fal-ai/ltx-2.3/text-to-video",
+    ("ltx-pro", "image"): "fal-ai/ltx-2.3/image-to-video",
+    ("kling-v3-pro", "text"): "fal-ai/kling-video/v3/pro/text-to-video",
+    ("kling-v3-pro", "image"): "fal-ai/kling-video/v3/pro/image-to-video",
+    ("minimax-h3-max", "text"): "fal-ai/minimax/hailuo-02/pro/text-to-video",
+    ("minimax-h3-max", "image"): "fal-ai/minimax/hailuo-02/pro/image-to-video",
+    ("minimax-h3-max", "reference"): "fal-ai/minimax/hailuo-02/pro/image-to-video",
+}
 
 
 @dataclass(frozen=True)
@@ -181,8 +202,64 @@ def _url(prefix: str, model: VideoModel, tail: str) -> str:
     return f"{get_settings().services_base}{prefix}/{model.root}/{tail}"
 
 
-def submit(model: VideoModel, route: str, payload: dict[str, Any]) -> dict[str, str]:
-    """Submit a generation job. Returns request_id, prefix and the gateway's status/response URLs."""
+def _fal_direct_endpoint(model: VideoModel, route: str) -> str:
+    mode = "reference" if "reference" in route else ("image" if "image" in route else "text")
+    env_key = f"FAL_VIDEO_ENDPOINT_{model.key.upper().replace('-', '_')}_{mode.upper()}"
+    return os.environ.get(env_key) or FAL_DIRECT_ENDPOINTS[(model.key, mode)]
+
+
+def _fal_headers() -> dict[str, str]:
+    key = get_settings().fal_key
+    if not key:
+        raise foundry_http.FoundryError("FAL_KEY is not configured.")
+    return {"Authorization": f"Key {key}", "Content-Type": "application/json"}
+
+
+def submit(model: VideoModel, route: str, payload: dict[str, Any]) -> dict[str, Any]:
+    """Submit a generation job. Returns request_id, provider, and status/response URLs."""
+    provider = get_settings().video_provider
+    if provider == "mock":
+        req_id = f"mock-{uuid.uuid4().hex[:10]}"
+        duration = int(payload.get("duration", 4))
+        ar = payload.get("aspect_ratio") or "16:9"
+        w, h = {"9:16": (720, 1280), "1:1": (720, 720)}.get(ar, (1280, 720))
+        audio = 1 if payload.get("generate_audio", True) and model.native_audio else 0
+        seed = hashlib.sha256(str(payload.get("prompt", "")).encode()).hexdigest()[:8]
+        qs = urlencode({"duration": duration, "w": w, "h": h, "audio": audio, "seed": seed})
+        return {
+            "provider": "mock",
+            "request_id": req_id,
+            "prefix": "mock",
+            "status_url": f"mock://status/{req_id}",
+            "response_url": f"mock://result/{req_id}?{qs}",
+        }
+
+    if provider == "fal":
+        endpoint = _fal_direct_endpoint(model, route)
+        fal_payload = {k: v for k, v in payload.items() if k != "model"}
+        resp = requests.post(
+            f"https://queue.fal.run/{endpoint}",
+            headers=_fal_headers(),
+            json=fal_payload,
+            timeout=120,
+        )
+        if resp.status_code >= 400:
+            raise foundry_http.FoundryError(f"fal.ai queue ({endpoint}) returned {resp.status_code}: {resp.text[:500]}", resp.status_code)
+        body = resp.json()
+        request_id = body.get("request_id")
+        if not request_id:
+            raise foundry_http.FoundryError(f"No request_id in fal.ai response: {resp.text[:300]}")
+        return {
+            "provider": "fal",
+            "request_id": request_id,
+            "prefix": endpoint,
+            "status_url": body.get("status_url") or f"https://queue.fal.run/{endpoint}/requests/{request_id}/status",
+            "response_url": body.get("response_url") or f"https://queue.fal.run/{endpoint}/requests/{request_id}",
+        }
+
+    if provider != "foundry":
+        raise ValueError(f"Unsupported VIDEO_PROVIDER '{provider}'. Use foundry, fal, or mock.")
+
     last_error: Exception | None = None
     for prefix in ROUTE_PREFIXES:
         try:
@@ -198,6 +275,7 @@ def submit(model: VideoModel, route: str, payload: dict[str, Any]) -> dict[str, 
         if not request_id:
             raise foundry_http.FoundryError(f"No request_id in response: {response.text[:300]}")
         return {
+            "provider": "foundry",
             "request_id": request_id,
             "prefix": prefix,
             "status_url": body.get("status_url") or _url(prefix, model, f"requests/{request_id}/status"),
@@ -206,26 +284,92 @@ def submit(model: VideoModel, route: str, payload: dict[str, Any]) -> dict[str, 
     raise last_error or foundry_http.FoundryError("Video route not found.")
 
 
-def _trusted_gateway_url(url: str) -> str:
-    """Only follow gateway URLs that point at this Foundry resource (the bearer token is attached)."""
+def _trusted_gateway_url(url: str, provider: str = "foundry") -> str:
+    """Only follow gateway URLs that point at the expected provider host."""
     host = urlparse(url).hostname or ""
+    if provider == "fal":
+        if host != "queue.fal.run" and not host.endswith(".fal.run"):
+            raise foundry_http.FoundryError(f"Unexpected fal.ai host in job URL: {host}")
+        return url
     if host != f"{get_settings().foundry_account}.services.ai.azure.com":
         raise foundry_http.FoundryError(f"Unexpected gateway host in job URL: {host}")
     return url
 
 
+def _fal_get_json(url: str, label: str, timeout: int = 60, retries: int = 3) -> dict[str, Any]:
+    import time as _time
+
+    last_exc: Exception | None = None
+    for attempt in range(max(1, retries)):
+        try:
+            resp = requests.get(_trusted_gateway_url(url, "fal"), headers=_fal_headers(), timeout=(min(25, timeout), timeout))
+            if resp.status_code >= 400:
+                raise foundry_http.FoundryError(f"fal.ai {label} returned {resp.status_code}: {resp.text[:400]}", resp.status_code)
+            return resp.json()
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            last_exc = exc
+            if attempt < retries - 1:
+                _time.sleep(2.0 * (attempt + 1))
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
+
+
 def status(job: dict[str, Any]) -> dict[str, Any]:
-    return foundry_http.request("GET", _trusted_gateway_url(job["status_url"]), timeout=60).json()
+    provider = job.get("provider") or ("mock" if str(job.get("status_url", "")).startswith("mock://") else "foundry")
+    if provider == "mock":
+        return {"status": "COMPLETED"}
+    if provider == "fal":
+        return _fal_get_json(job["status_url"], "status", timeout=60)
+    return foundry_http.request("GET", _trusted_gateway_url(job["status_url"], "foundry"), timeout=60).json()
 
 
 def result(job: dict[str, Any]) -> dict[str, Any]:
-    return foundry_http.request("GET", _trusted_gateway_url(job["response_url"]), timeout=60).json()
+    provider = job.get("provider") or ("mock" if str(job.get("response_url", "")).startswith("mock://") else "foundry")
+    if provider == "mock":
+        return {"video": {"url": job["response_url"]}}
+    if provider == "fal":
+        return _fal_get_json(job["response_url"], "result", timeout=60)
+    return foundry_http.request("GET", _trusted_gateway_url(job["response_url"], "foundry"), timeout=60).json()
+
+
+def _render_mock_clip(mock_url: str) -> bytes:
+    parsed = urlparse(mock_url)
+    params = parse_qs(parsed.query)
+    duration = max(1.0, min(float(params.get("duration", ["4"])[0]), 20.0))
+    w = int(params.get("w", ["1280"])[0])
+    h = int(params.get("h", ["720"])[0])
+    has_audio = params.get("audio", ["1"])[0] == "1"
+    seed = params.get("seed", ["0"])[0]
+    freq = 280 + (int(seed[:4], 16) % 360 if seed else 0)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "mock.mp4"
+        args = [
+            "-y",
+            "-f", "lavfi", "-i", f"testsrc2=size={w}x{h}:rate=25:duration={duration:.2f}",
+        ]
+        if has_audio:
+            args += [
+                "-f", "lavfi", "-i", f"sine=frequency={freq}:sample_rate=48000:duration={duration:.2f}",
+                "-af", "volume=-18dB",
+                "-c:a", "aac", "-b:a", "128k",
+            ]
+        args += [
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-pix_fmt", "yuv420p",
+            "-t", f"{duration:.2f}", "-movflags", "+faststart", str(out),
+        ]
+        media_ops.run(args, timeout=120)
+        return out.read_bytes()
 
 
 def download(video_url: str) -> bytes:
     """Download the finished video. The Entra token is only sent to this Foundry resource's own hosts."""
+    if video_url.startswith("mock://"):
+        return _render_mock_clip(video_url)
     host = urlparse(video_url).hostname or ""
     account = get_settings().foundry_account
-    trusted = {f"{account}.services.ai.azure.com", f"{account}.cognitiveservices.azure.com", f"{account}.openai.azure.com"}
+    trusted = {f"{account}.services.ai.azure.com", f"{account}.cognitiveservices.azure.com", f"{account}.openai.azure.com"} if account else set()
     headers = bearer_headers() if host in trusted else None
     return storage.fetch_url(video_url, headers=headers, timeout=300)

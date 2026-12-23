@@ -11,7 +11,7 @@ import azure.functions as func
 from azure.functions.decorators.core import McpPropertyType
 from mcp.types import CallToolResult
 
-from media_mcp import foundry_http, manifest, media_ops, results, service
+from media_mcp import foundry_http, manifest, media_ops, results, service, themes
 
 app = func.FunctionApp(http_auth_level=func.AuthLevel.FUNCTION)
 log = logging.getLogger("media_mcp")
@@ -56,6 +56,16 @@ async def get_project(project_id: str, include_links: bool = True) -> CallToolRe
     return await _run(service.get_project, project_id, include_links is not False)
 
 
+@app.mcp_tool()
+@app.mcp_tool_property(arg_name="project_id", description="Project id from create_project.", property_type=STRING)
+@app.mcp_tool_property(arg_name="source", description="Local file path (local mode) or https:// URL to an image, video, or audio file.", property_type=STRING)
+@app.mcp_tool_property(arg_name="kind", description="Optional asset kind override: image | reference | character_sheet | video | audio | music.", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="label", description="Optional asset label.", property_type=STRING, is_required=False)
+async def import_asset(project_id: str, source: str, kind: str = "", label: str = "") -> CallToolResult:
+    """Import an external image (PNG/JPEG/WebP), video (MP4/MOV), or audio file into the project so it can be used as a reference or timeline segment."""
+    return await _run(service.import_asset, project_id, source, kind or "", label or "")
+
+
 # ---------------------------------------------------------------------------
 # Images
 # ---------------------------------------------------------------------------
@@ -89,25 +99,55 @@ async def generate_image(
     )
 
 
+@app.mcp_tool()
+@app.mcp_tool_property(arg_name="project_id", description="Project id from create_project.", property_type=STRING)
+@app.mcp_tool_property(arg_name="character_description", description="Detailed description of the recurring hero/mascot (appearance, outfit, props, colors).", property_type=STRING)
+@app.mcp_tool_property(arg_name="medium_style", description="Optional visual medium (overrides theme medium_style).", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="theme", description="Optional theme preset id from media://themes.", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="size", description="Sheet size (default 1536x864).", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="quality", description="low | medium | high (default high).", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="label", description="Optional label (default character-sheet).", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="source_reference", description="Optional imported photo/reference asset id to stylize into the character sheet.", property_type=STRING, is_required=False)
+async def generate_character_sheet(
+    project_id: str,
+    character_description: str,
+    medium_style: str = "",
+    theme: str = "",
+    size: str = "1536x864",
+    quality: str = "high",
+    label: str = "character-sheet",
+    source_reference: str = "",
+) -> CallToolResult:
+    """Generate a locked 3-view character turnaround reference sheet (chr-...) to pass into visualize_storyboard and select_references."""
+    return await _run(
+        service.generate_character_sheet, project_id, character_description, medium_style or "", theme or "",
+        size or "1536x864", quality or "high", label or "character-sheet", source_reference or "",
+    )
+
+
 # ---------------------------------------------------------------------------
 # Visualize (previz)
 # ---------------------------------------------------------------------------
 
 @app.mcp_tool()
 @app.mcp_tool_property(arg_name="project_id", description="Project id from create_project.", property_type=STRING)
-@app.mcp_tool_property(arg_name="scenes", description="1-6 scenes: [{\"id\":\"s1\",\"title\":\"Hook\",\"prompt\":\"...\"}]. Prompts describe the frame, not text to render.", property_type=OBJECT, as_array=True)
+@app.mcp_tool_property(arg_name="scenes", description="1-6 scenes: [{\"id\":\"s1\",\"title\":\"Hook\",\"prompt\":\"...\",\"scene_lighting\":\"...\",\"shot_size\":\"WIDE|MCU|CU|ECU|AERIAL\",\"camera_angle\":\"eye_level|low_angle|pov|top_down|over_the_shoulder\",\"camera_motion\":\"dolly_in|pan_right|orbit|static\",\"shot_type\":\"character|landscape|architecture|product|title_card|callout|map\"}].", property_type=OBJECT, as_array=True)
 @app.mcp_tool_property(arg_name="variants", description="Draft variants per scene, 1-4 (default 3).", property_type=INTEGER, is_required=False)
-@app.mcp_tool_property(arg_name="style", description="Shared visual style for every scene, e.g. 'stylized 3D isometric, soft studio light, Fluent blue palette'.", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="style", description="Backwards-compatible alias for medium_style.", property_type=STRING, is_required=False)
 @app.mcp_tool_property(arg_name="aspect_ratio", description="16:9 (default), 9:16 or 1:1.", property_type=STRING, is_required=False)
 @app.mcp_tool_property(arg_name="quality", description="Draft quality: low (default, cheapest) | medium | high.", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="medium_style", description="Shared visual medium for brand cohesion (keep per-scene lighting in each scene's scene_lighting).", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="theme", description="Curated theme preset id from media://themes (auto-fills medium_style & varied lighting progression).", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="character_reference", description="Optional character turnaround asset id (chr-...) or URL to maintain hero consistency visually.", property_type=STRING, is_required=False)
 async def visualize_storyboard(
-    project_id: str, scenes: list, variants: int = 3, style: str = "", aspect_ratio: str = "16:9", quality: str = "low"
+    project_id: str, scenes: list, variants: int = 3, style: str = "", aspect_ratio: str = "16:9", quality: str = "low",
+    medium_style: str = "", theme: str = "", character_reference: str = "",
 ) -> CallToolResult:
-    """VISUALIZE STEP (do this before any video generation). Renders cheap draft frames for each scene with
-    gpt-image-2.5-flare and returns one labeled contact sheet (S1-A, S1-B, S2-A...). Show it to the user, let them pick
-    one label per scene, then call select_references. Nothing expensive has been spent at this point."""
+    """VISUALIZE STEP (do this before any video generation). Renders cheap draft frames for each scene and returns
+    one labeled contact sheet (S1-A, S1-B, S2-A...), framing/continuity checks, and per-scene model recommendations."""
     return await _run(
-        service.visualize_storyboard, project_id, scenes, int(variants or 3), style or "", aspect_ratio or "16:9", quality or "low"
+        service.visualize_storyboard, project_id, scenes, int(variants or 3), style or "", aspect_ratio or "16:9",
+        quality or "low", medium_style or "", theme or "", character_reference or "",
     )
 
 
@@ -116,19 +156,19 @@ async def visualize_storyboard(
 @app.mcp_tool_property(arg_name="storyboard_id", description="storyboard_id returned by visualize_storyboard.", property_type=STRING)
 @app.mcp_tool_property(arg_name="picks", description="Chosen labels, one per scene, e.g. [\"S1-B\",\"S2-A\",\"S3-C\"].", property_type=STRING, as_array=True)
 @app.mcp_tool_property(arg_name="final_size", description="Exact output size of the reference frames, e.g. 1920x1080 (default) or 1080x1920.", property_type=STRING, is_required=False)
-@app.mcp_tool_property(arg_name="refine", description="Re-render each pick with gpt-image-2 at high quality keeping the composition (default true).", property_type=BOOLEAN, is_required=False)
+@app.mcp_tool_property(arg_name="refine", description="Re-render each pick at high quality keeping the composition (default true).", property_type=BOOLEAN, is_required=False)
 @app.mcp_tool_property(arg_name="notes", description="Optional tweaks applied while refining, e.g. 'warmer light, more space on the right'.", property_type=STRING, is_required=False)
 @app.mcp_tool_property(arg_name="force", description="Re-render picks even if already finalized (default false).", property_type=BOOLEAN, is_required=False)
+@app.mcp_tool_property(arg_name="character_reference", description="Optional chr-... reference sheet asset id (defaults to storyboard's character_reference).", property_type=STRING, is_required=False)
 async def select_references(
     project_id: str, storyboard_id: str, picks: list, final_size: str = "1920x1080", refine: bool = True, notes: str = "",
-    force: bool = False,
+    force: bool = False, character_reference: str = "",
 ) -> CallToolResult:
     """Lock the user's storyboard picks as reference frames at the exact final size. The returned ref-... asset ids are
-    the image inputs for start_video (image-to-video) and stills for render_animatic / compose_video. High-quality
-    refinement can take ~1-2 minutes per frame; if some picks are still pending, call again with the same picks."""
+    the image inputs for start_video (image-to-video) and stills for render_animatic / compose_video."""
     return await _run(
         service.select_references, project_id, storyboard_id, picks, final_size or "1920x1080", refine is not False,
-        notes or "", force is True,
+        notes or "", force is True, character_reference or "",
     )
 
 
@@ -141,6 +181,7 @@ async def select_references(
 @app.mcp_tool_property(arg_name="captions", description="Burn in captions (default true).", property_type=BOOLEAN, is_required=False)
 @app.mcp_tool_property(arg_name="size", description="Preview size, default 1280x720.", property_type=STRING, is_required=False)
 @app.mcp_tool_property(arg_name="end_card_text", description="Optional call-to-action text shown over the last 2.5 s.", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="pacing", description="Shot rhythm when scene_durations is omitted: dynamic (default, varied rhythm) or even.", property_type=STRING, is_required=False)
 async def render_animatic(
     project_id: str,
     storyboard_id: str = "",
@@ -150,12 +191,13 @@ async def render_animatic(
     captions: bool = True,
     size: str = "1280x720",
     end_card_text: str = "",
+    pacing: str = "dynamic",
 ) -> CallToolResult:
     """Render a cheap animatic preview: picked frames (or first drafts) with Ken Burns motion, crossfades, temporary
     narration and captions. No video-model cost. Get the user's approval on pacing before calling start_video."""
     return await _run(
         service.render_animatic, project_id, storyboard_id or "", scene_durations, narration_asset or "", script or "",
-        captions is not False, size or "1280x720", end_card_text or "",
+        captions is not False, size or "1280x720", end_card_text or "", pacing or "dynamic",
     )
 
 
@@ -176,7 +218,7 @@ async def render_animatic(
 @app.mcp_tool_property(arg_name="generate_audio", description="Generate synchronized native audio (sound effects/ambience). Default true.", property_type=BOOLEAN, is_required=False)
 @app.mcp_tool_property(arg_name="sound_design", description="Sound cues for the native audio, e.g. 'soft whoosh, digital chimes, low synth hum, no dialogue, no music'.", property_type=STRING, is_required=False)
 @app.mcp_tool_property(arg_name="negative_prompt", description="Things to avoid (kling).", property_type=STRING, is_required=False)
-@app.mcp_tool_property(arg_name="camera_motion", description="ltx only: dolly_in|dolly_out|dolly_left|dolly_right|jib_up|jib_down|static|focus_shift.", property_type=STRING, is_required=False)
+@app.mcp_tool_property(arg_name="camera_motion", description="Camera move for motion continuity: dolly_in|dolly_out|pan_left|pan_right|track_forward|track_back|crane_up|crane_down|orbit|static|focus_shift.", property_type=STRING, is_required=False)
 @app.mcp_tool_property(arg_name="references", description="minimax reference mode: [{\"type\":\"image|video|audio\",\"asset\":\"id or https URL\"}].", property_type=OBJECT, as_array=True, is_required=False)
 @app.mcp_tool_property(arg_name="label", description="Optional label for the clip.", property_type=STRING, is_required=False)
 async def start_video(
@@ -214,6 +256,58 @@ async def get_video(project_id: str, job_id: str, wait_seconds: int = 60) -> Cal
     """Check or wait for a start_video job. When complete, stores the MP4 in the project and extracts its native audio
     (sound effects/ambience) as a separate stem. Call again if it reports the job is still running."""
     return await _run(service.get_video, project_id, job_id, int(60 if wait_seconds is None else wait_seconds))
+
+
+@app.mcp_tool()
+@app.mcp_tool_property(arg_name="project_id", description="Project id from create_project.", property_type=STRING)
+@app.mcp_tool_property(arg_name="jobs", description="1-12 video job specs: [{\"prompt\":\"...\",\"model\":\"kling-v3-pro|ltx-pro|ltx-fast\",\"mode\":\"image|text\",\"duration\":5,\"image\":\"ref-...\",\"camera_motion\":\"...\",\"sound_design\":\"...\",\"label\":\"s1\"}].", property_type=OBJECT, as_array=True)
+@app.mcp_tool_property(arg_name="max_concurrency", description="Parallel submissions (1-4, default 2) with exponential backoff on rate limits.", property_type=INTEGER, is_required=False)
+@app.mcp_tool_property(arg_name="wait_for_completion", description="Poll submitted jobs until complete or wait_seconds elapses (default true).", property_type=BOOLEAN, is_required=False)
+@app.mcp_tool_property(arg_name="wait_seconds", description="Max seconds to wait across the batch (0-150, default 120).", property_type=INTEGER, is_required=False)
+@app.mcp_tool_property(arg_name="use_queue", description="Azure only: enqueue jobs into the provisioned `video-jobs` Storage Queue worker (default false).", property_type=BOOLEAN, is_required=False)
+async def start_video_batch(
+    project_id: str,
+    jobs: list,
+    max_concurrency: int = 2,
+    wait_for_completion: bool = True,
+    wait_seconds: int = 120,
+    use_queue: bool = False,
+) -> CallToolResult:
+    """Submit a batch of video jobs with configurable concurrency, exponential backoff on 429 rate limits, or Azure Storage Queue dispatch."""
+    return await _run(
+        service.start_video_batch, project_id, jobs, int(max_concurrency or 2),
+        wait_for_completion is not False, int(120 if wait_seconds is None else wait_seconds), 3, use_queue is True,
+    )
+
+
+@app.queue_trigger(arg_name="msg", queue_name="video-jobs", connection="AzureWebJobsStorage")
+async def video_job_worker(msg: func.QueueMessage) -> None:
+    """Background Azure Storage Queue worker for `start_video_batch(..., use_queue=True)`."""
+    payload = json.loads(msg.get_body().decode("utf-8"))
+    project_id = payload["project_id"]
+    spec = payload["spec"]
+    started = await asyncio.to_thread(
+        service.start_video,
+        project_id,
+        spec["prompt"],
+        spec.get("model") or "ltx-fast",
+        spec.get("mode") or ("image" if spec.get("image") else "text"),
+        int(spec.get("duration") or 6),
+        spec.get("image") or "",
+        spec.get("end_image") or "",
+        spec.get("aspect_ratio") or "16:9",
+        spec.get("resolution") or "",
+        spec.get("generate_audio", True) is not False,
+        spec.get("sound_design") or "",
+        spec.get("negative_prompt") or "",
+        spec.get("camera_motion") or "",
+        spec.get("references"),
+        spec.get("label") or f"shot-{payload.get('index', 0) + 1}",
+    )
+    if started.is_error:
+        raise RuntimeError(f"Queued video job failed to start: {started.content[0].text}")
+    job_id = started.structured_content["job_id"]
+    await asyncio.to_thread(service.get_video, project_id, job_id, 150)
 
 
 # ---------------------------------------------------------------------------
@@ -280,6 +374,15 @@ async def compose_video(project_id: str, timeline: dict, label: str = "final") -
     burned-in captions, narration over the clips' native sound effects (auto-ducked) and loudness normalization to
     -14 LUFS. Returns the MP4 and SRT."""
     return await _run(service.compose_video, project_id, timeline, label or "final")
+
+
+@app.mcp_tool()
+@app.mcp_tool_property(arg_name="project_id", description="Project id from create_project.", property_type=STRING)
+@app.mcp_tool_property(arg_name="asset_ids", description="One or more video asset ids (vid-... or fin-...) to inspect before delivery.", property_type=STRING, as_array=True)
+@app.mcp_tool_property(arg_name="vision_check", description="Optional vision-model visual artifact pass if OPENAI_API_KEY or GEMINI_API_KEY is set (default false).", property_type=BOOLEAN, is_required=False)
+async def qa_check(project_id: str, asset_ids: list, vision_check: bool = False) -> CallToolResult:
+    """Automated QA gate: detects frozen I2V lead-ins, mid-clip freezes, black frames, silent audio, and optional vision QC."""
+    return await _run(service.qa_check, project_id, asset_ids, vision_check is True)
 
 
 # ---------------------------------------------------------------------------
@@ -386,6 +489,17 @@ _GUIDE = service.guide_markdown("{{subject}}", "{{url}}", "{{duration}}", "{{aud
 )
 def media_catalog(context) -> str:
     return json.dumps(service.catalog(), indent=2)
+
+
+@app.mcp_resource_trigger(
+    arg_name="context",
+    uri="media://themes",
+    resource_name="MediaThemes",
+    description="Curated art-direction theme presets (medium_style, lighting progressions, transitions) and shot-type model routing.",
+    mime_type="application/json",
+)
+def media_themes(context) -> str:
+    return json.dumps({"themes": themes.list_themes(), "shot_type_routing": themes.SHOT_TYPE_ROUTING}, indent=2)
 
 
 @app.mcp_resource_trigger(

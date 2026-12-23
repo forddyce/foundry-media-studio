@@ -23,6 +23,9 @@
     "deployFalModels": {
       "value": "${DEPLOY_FAL_MODELS=true}"
     },
+    "devMode": {
+      "value": "${DEV_MODE=false}"
+    },
     "maxVideoSecondsPerDay": {
       "value": "${MAX_VIDEO_SECONDS_PER_DAY=300}"
     },

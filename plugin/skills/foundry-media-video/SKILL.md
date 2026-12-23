@@ -8,13 +8,14 @@ description: Generate video clips and B-roll with sound effects on Microsoft Fou
 Tools: `start_video(...)` → `get_video(project_id, job_id, wait_seconds)`. Generation is asynchronous (1-5 min)
 and billed per second, so visualize first (foundry-media-visualize) and confirm before spending.
 
-## Model choice
-| Model | Best for | Durations | Audio |
+## Model choice (route by `shot_type`)
+| Model | Best for (`shot_type`) | Durations | Audio |
 |---|---|---|---|
-| `ltx-fast` | cheap motion tests, rough B-roll | 6-20 s | synchronized |
-| `ltx-pro` | high-fidelity finals | 6, 8, 10 s | synchronized |
-| `kling-v3-pro` | cinematic hero shots, multi-shot | 3-15 s | native SFX/ambience |
-| `minimax-h3-max` | reference-guided variations | 1-15 s | via references only |
+| `kling-v3-pro` | `character`, `action`, hero acting | 3-15 s | native SFX/ambience |
+| `ltx-pro` | `landscape`, `architecture`, aerial sweeps | 6, 8, 10 s | synchronized |
+| `minimax-h3-max` | `product`, reference-guided variations | 1-15 s | via references only |
+| `ltx-fast` | `abstract`, cheap motion tests, previz | 6-20 s | synchronized |
+| `motion_card` (in `compose_video`) | `title_card`, `callout`, `map` | any | $0 deterministic render |
 
 Call `get_guide` (or read `media://catalog`) for current limits. Use `resolution="720p"` for tests, `1080p` for finals.
 
